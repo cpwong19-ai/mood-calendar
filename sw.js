@@ -1,30 +1,24 @@
-/* 心情日历 Service Worker（离线缓存） */
-const CACHE = 'mood-calendar-9d61c8fe';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './christmas.html'];
-self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
-});
-self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('mood-calendar-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
-});
-self.addEventListener('fetch', event => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-  if (req.mode === 'navigate') {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE);
-      const cached = await cache.match(req, { ignoreSearch: true });
-      return cached || fetch(req).catch(() => new Response('离线且暂无缓存', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
-    })());
-    return;
+const CACHE='mood-calendar-84e3d16f95b1';
+const ARCHIVE='mc-releases-v1';
+const core=['./','./index.html','./christmas.html','./apple-touch-icon.png','./manifest.webmanifest','./versions.json'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await cache.addAll(core.map(p=>new Request(p,{cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  await self.clients.claim();
+  for(const key of await caches.keys()) if(key.startsWith('mood-calendar-') && key!==CACHE) await caches.delete(key);
+})()));
+self.addEventListener('fetch',event=>{
+  const request=event.request,url=new URL(request.url);
+  if(request.method!=='GET'||!url.href.startsWith(self.registration.scope))return;
+  const file=url.pathname.split('/').pop();
+  if(file==='versions.json'){
+    event.respondWith(fetch(request,{cache:'no-store'}).catch(async()=> (await caches.open(CACHE)).match('./versions.json')));
+  } else if(/^v\d+\.html$/.test(file)){
+    event.respondWith((async()=>await (await caches.open(ARCHIVE)).match('./'+file)||fetch(request))());
+  } else if(core.includes('./'+file)){
+    event.respondWith((async()=>await (await caches.open(CACHE)).match('./'+file)||fetch(request))());
   }
-  event.respondWith(caches.match(req).then(hit => {
-    if (hit) return hit;
-    return fetch(req).then(res => {
-      if (res && res.ok && new URL(req.url).origin === self.location.origin) {
-        caches.open(CACHE).then(cache => cache.put(req, res.clone()));
-      }
-      return res;
-    });
-  }));
 });

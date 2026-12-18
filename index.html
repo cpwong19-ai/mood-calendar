@@ -492,7 +492,7 @@
       </div>
       <span class="duo swing" aria-hidden="true"><img data-scene="8" alt=""><img data-scene="12" alt=""></span>
     </div>
-    <div class="actions">
+    <div class="actions"><button class="ghost-btn" id="versionsBtn">版本 V3</button>
       <a id="btnTree" class="ghost-btn tree" href="christmas.html" aria-haspopup="dialog" title="点亮心情灯，向树顶的星星许愿"><svg width="17" height="19" viewBox="0 0 18 21" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.4" aria-hidden="true"><path d="M9 4 4 10h2l-4 6h14l-4-6h2zM9 16v4"/><path d="M9 0v5M6.5 2.5h5"/></svg>圣诞树</a>
       <div class="mode-switch" role="group" aria-label="贴纸版本切换">
         <button id="modeDyn" class="mode-btn active" data-mode="dyn">动态版</button>
@@ -937,12 +937,13 @@
   }
 
   /* ================= 存储 ================= */
-  var data = {};
+  var data = {}; var lastSaved = null;
+  function safeNote(n){return String(n).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');}
 
   function loadData() {
     var out = {};
     try {
-      var raw = localStorage.getItem(STORE_KEY);
+      var raw = lastSaved = localStorage.getItem(STORE_KEY);
       if (!raw) return out;
       var obj = JSON.parse(raw);
       if (!obj || typeof obj !== 'object') return out;
@@ -972,8 +973,18 @@
   }
 
   function saveData() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, entries: data })); }
-    catch (err) { /* 存储满 / 隐私模式时忽略 */ }
+    try {
+      if (localStorage.getItem(STORE_KEY)!==lastSaved) throw Error('另一个窗口修改了记录，请刷新后重试');
+      var next = JSON.stringify({version:1,entries:data});
+      localStorage.setItem(STORE_KEY,next);
+      lastSaved=next;
+      return true;
+    } catch(e) {
+      data=loadData();
+      renderAll();
+      alert('未能保存。请检查存储空间，或确认其他窗口的修改后重试。');
+      return false;
+    }
   }
 
   function isDataEmpty() {
@@ -1275,7 +1286,7 @@
         '<span class="e-time">' + e.t + '</span>' +
         '<span class="e-bear">' + bearIcon(String(e.m)) + '</span>' +
         '<div class="e-texts"><div class="e-label">' + mood.label + '</div>' +
-        (e.n ? '<div class="e-note" title="' + e.n + '">' + e.n + '</div>' : '') +
+        (e.n ? '<div class="e-note" title="' + safeNote(e.n) + '">' + safeNote(e.n) + '</div>' : '') +
         '</div>' +
         '<button class="e-del" data-idx="' + i + '" aria-label="删除这条记录" title="删除">✕</button>' +
         '</div>';
@@ -1376,7 +1387,7 @@
     if (!/^\d{2}:\d{2}$/.test(t)) t = nowTime();
     var note = ($('entryNote').value || '').trim().slice(0, 80);
     addEntryToData(data, selectedDate, { t: t, m: selectedMood, n: note });
-    saveData();
+    if (!saveData()) return;
     renderAll();
     renderPanel(true);
     showToast('已记下：' + mood.label);
@@ -1390,7 +1401,7 @@
     if (!window.confirm('删除这条记录？')) return;
     data[selectedDate].splice(idx, 1);
     if (!data[selectedDate].length) delete data[selectedDate];
-    saveData();
+    if (!saveData()) return;
     renderAll();
     renderPanel(false);
     showToast('已删除');
@@ -1453,7 +1464,7 @@
       if (!src || typeof src !== 'object') { showToast('导入失败：没有找到记录数据'); return; }
       var res = mergeImported(src);
       if (res.added > 0) {
-        saveData();
+        if (!saveData()) return;
         renderAll();
         if (panelOpen) renderPanel(false);
         showToast('导入完成：新增 ' + res.added + ' 条' + (res.skipped ? '，跳过重复 ' + res.skipped + ' 条' : ''));
@@ -1468,7 +1479,7 @@
   function clearAll() {
     if (!window.confirm('确定清空所有心情记录吗？\n此操作不可撤销，建议先「导出备份」。')) return;
     data = {};
-    saveData();
+    if (!saveData()) return;
     selectedDate = null;
     closePanel();
     renderAll();
@@ -1675,5 +1686,199 @@
   }
 })();
 </script>
+<style>
+#versionsBtn{color:#614535;position:relative}
+#versionsBtn.news:after{content:"";position:absolute;right:0;top:0;width:9px;height:9px;border-radius:50%;background:#ce5538}
+#versions{width:min(400px,92vw);max-height:88vh;color:#503a30;background:#fffbf4;padding:22px;border:none;border-radius:22px;box-shadow:0 18px 70px #31211544}
+#versions::backdrop{background:#3e2f2855;backdrop-filter:blur(5px)}
+#versions h2{margin:0;font-size:20px}
+#versions p{font-size:13px;line-height:1.65;color:#765c50}
+#versions button,#upgrade button{padding:9px 12px;border-radius:14px;background:#f3e8dc;color:#614535;border:none;font-size:13px}
+#versions button:disabled{opacity:.65;cursor:default}
+#versions .new,#upgrade button:first-of-type{background:#275f53;color:white}
+#versions .release{display:flex;align-items:center;justify-content:space-between;font-size:14px;gap:8px;padding:13px 0;border-top:1px solid #eadccc}
+#versions #vClose{float:right}
+#upgrade{position:fixed;z-index:50;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#fff9f0;padding:12px 16px;box-shadow:0 5px 30px #38211842;border-radius:20px;font-size:14px;width:max-content;max-width:95vw}
+#upgrade button{margin-left:6px}
+@media(max-width:720px){.actions #versionsBtn,.actions #btnTree,.actions .mode-switch{grid-column:span 2}.actions .mode-btn{padding:4px 2px;font-size:11px}.actions #btnTree{gap:2px}.actions{min-width:0}}
+@media(max-width:375px){.actions .mode-switch{grid-column:1/-1;grid-row:1}.actions #versionsBtn,.actions #btnTree{grid-column:span 3}}
+</style>
+<dialog id="versions" aria-labelledby="vHead">
+<button id="vClose" aria-label="关闭">✕</button><h2 id="vHead">版本与备份</h2>
+<p>当前 V3 · 切换前自动备份。各版本共用本机记录，初版暂不显示圣诞树。</p>
+<div id="vList"></div>
+<p id="vStatus" role="status"></p>
+<button id="vCheck">检查更新</button> <button id="vBackup">导出完整备份</button>
+<button id="vImport">恢复文件</button><input hidden type="file" accept=".json,application/json" id="vFile">
+<p id="vLast"></p>
+<button id="vRestore" hidden>补回上次切换前缺少的数据</button>
+<p>仅限本机同一浏览器。清除网站数据或删除主屏幕 App 可能同时移除记录和本地备份。</p>
+</dialog>
+<div id="upgrade" hidden><span id="vHint"></span><button id="vNow">立即更新</button><button id="vLater">稍后</button></div>
+<script>
+(()=>{
+  const here=3, $=id=>document.getElementById(id), dialog=$('versions');
+  const pin='mc-release', entries='mood-calendar-v1', wish='mc-christmas-wish-v1';
+  const keys=[entries,wish,'mc-winter-motion','mood-calendar-mode'];
+  const archive='mc-releases-v1', album='mood-calendar-tree-photos', vault='mc-version-safety';
+  const status=s=>$('vStatus').textContent=s;
+  let catalog,busy=false,ignored=0;
+  const root=!/v\d+\.html$/.test(location.pathname);
+  try{
+    const chosen=Number(localStorage.getItem(pin));
+    if(root && chosen>0 && Number.isInteger(chosen) && chosen!==here && !location.search.includes('recover')){
+      location.replace('./v'+chosen+'.html'+location.hash);return;
+    }
+  }catch{}
+  function transact(dbName,write,run){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open(dbName,1),name=dbName===album?'photos':'backups';
+      req.onupgradeneeded=()=>req.result.createObjectStore(name,dbName===album?{keyPath:'id',autoIncrement:true}:undefined);
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{
+        const db=req.result;
+        try{
+          const tx=db.transaction(name,write?'readwrite':'readonly');
+          tx.onabort=()=>reject(tx.error);
+          const task=run(tx.objectStore(name));
+          tx.oncomplete=()=>resolve(task?.result);
+        }catch(e){reject(e)}finally{db.close()}
+      };
+    });
+  }
+  const previous=()=>transact(vault,false,s=>s.get('last'));
+  async function snapshot(){
+    const photos=await transact(album,false,s=>s.getAll());
+    const values=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
+    const doc=JSON.parse(values[entries]||'{}');
+    return {time:Date.now(),version:here,entries:doc.entries||doc,values,photos};
+  }
+  async function firstBackup(){
+    if(await previous())return;
+    const b=await snapshot();
+    if(b.photos.length||b.values[entries]||b.values[wish]){
+      await transact(vault,true,s=>s.add(b,'last'));
+      if(dialog.open)describe();
+    }
+  }
+  async function describe(){
+    try{
+      const b=await previous();
+      $('vRestore').hidden=!b;
+      $('vLast').textContent=b?'切换前备份 · '+new Date(b.time).toLocaleString()+' · '+Object.keys(b.entries).length+' 天 / '+b.photos.length+' 张照片':'首次切换时会建立本机备份。';
+    }catch{status('无法访问本地备份，请检查存储权限。')}
+  }
+  async function protect(fn){
+    if(busy)return;
+    busy=true;
+    const active=[...dialog.querySelectorAll('button:not(:disabled)')];
+    active.forEach(b=>b.disabled=true);
+    try{await fn()}catch(e){status('操作未完成，请检查网络和存储空间后重试。');}
+    finally{busy=false;active.forEach(b=>b.disabled=false)}
+  }
+  dialog.oncancel=e=>{if(busy)e.preventDefault()};
+  $('vBackup').onclick=()=>protect(async()=>{
+    const b=await snapshot(),a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(b)],{type:'application/json'}));
+    a.download='心情日历-完整备份-'+b.time+'.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    status('备份包含私人照片和心愿，请妥善保管。');
+  });
+  async function restore(b){
+    if(!b||!confirm('补回缺少的记录和照片，并保留现有内容？'))return;
+    const now=await snapshot();
+    const incoming=b.photos.filter(p=>!now.photos.some(q=>q.src===p.src));
+    await transact(album,true,s=>incoming.forEach(p=>s.add({title:p.title,kind:'custom',src:p.src})));
+    for(const [day,list] of Object.entries(b.entries)){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(day))continue;
+      const current=now.entries[day] ||= [];
+      const seen=current.map(e=>JSON.stringify(e));
+      for(const e of list){
+        const i=seen.indexOf(JSON.stringify(e));
+        if(i<0) current.push(e);else seen.splice(i,1);
+      }
+    }
+    if(localStorage.getItem(entries)!==now.values[entries])throw Error();
+    localStorage.setItem(entries,JSON.stringify({version:1,entries:now.entries}));
+    for(const k of keys.slice(1))if(!localStorage.getItem(k)&&b.values[k])localStorage.setItem(k,b.values[k]);
+    location.reload();
+  }
+  $('vRestore').onclick=()=>protect(async()=>restore(await previous()));
+  $('vImport').onclick=()=>$('vFile').click();
+  $('vFile').onchange=()=>protect(async()=>{
+    const f=$('vFile').files[0];
+    $('vFile').value='';
+    if(!f)return;
+    try{
+      const b=JSON.parse(await f.text());
+      if(!b.values||!b.entries||!Array.isArray(b.photos)||
+        !b.photos.every(p=>typeof p.title==='string'&&/^data:image\/(jpeg|png|webp|gif);base64,/.test(p.src))||
+        !Object.values(b.entries).every(list=>Array.isArray(list)&&list.every(e=>
+          Number.isInteger(e.m)&&e.m>=0&&e.m<=6&&/^\d\d:\d\d$/.test(e.t)&&typeof e.n==='string')))throw Error();
+      await restore(b);
+    }catch{status('恢复未完成，请检查完整备份文件和存储空间。')}
+  });
+  async function change(item){
+    status('正在校验 V'+item.id+'…');
+    const cache=await caches.open(archive);
+    const response=await cache.match(item.file)||await fetch(item.file,{cache:'no-store'});
+    const bytes=await response.arrayBuffer();
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+    if(!response.ok||digest!==item.sha){
+      await cache.delete(item.file);
+      status('版本校验未通过，已保留当前版本。请稍后重试。');return;
+    }
+    await cache.put(item.file,new Response(bytes,{headers:{'Content-Type':'text/html;charset=utf-8'}}));
+    status('正在备份心情、照片和心愿…');
+    const b=await snapshot();
+    await transact(vault,true,s=>s.put(b,'last'));
+    localStorage.setItem(pin,String(item.id));
+    location.replace('./'+item.file);
+  }
+  async function check(){
+    status('正在检查更新…');
+    try{
+      const res=await fetch('./versions.json?t='+Date.now(),{cache:'no-store'});
+      const data=await res.json();
+      if(!data.versions.every(x=>Number.isInteger(x.id)&&x.file==='v'+x.id+'.html'))throw Error();
+      catalog=data;
+      $('vList').replaceChildren();
+      for(const item of [...data.versions].reverse()){
+        const row=document.createElement('div'),btn=document.createElement('button');
+        row.className='release';row.textContent='V'+item.id+' · '+item.name;
+        btn.disabled=item.id===here;
+        btn.textContent=btn.disabled?'当前':item.id===data.latest?'立即更新':item.id<here?'退回':'切换';
+        if(!btn.disabled&&item.id===data.latest)btn.className='new';
+        btn.onclick=()=>protect(()=>change(item));
+        row.append(btn);$('vList').append(row);
+      }
+      const fresh=data.latest>here;
+      status(!navigator.onLine?'离线中，显示上次获取的版本。':fresh?'可更新到 V'+data.latest:'已是最新版本');
+      $('versionsBtn').classList.toggle('news',fresh);
+      $('vHint').textContent='发现新版本 V'+data.latest;
+      $('upgrade').hidden=!fresh||ignored===data.latest||dialog.open||!!$('gate')||$('panel').classList.contains('open');
+    }catch{status('暂时无法检查更新，请联网后重试。')}
+  }
+  function open(){ $('upgrade').hidden=true;dialog.showModal();describe(); }
+  $('versionsBtn').onclick=()=>{open();check()};
+  $('vCheck').onclick=check;
+  $('vClose').onclick=()=>dialog.close();
+  $('vLater').onclick=()=>{ignored=catalog.latest;$('upgrade').hidden=true};
+  $('vNow').onclick=()=>{open();protect(()=>change(catalog.versions.find(v=>v.id===catalog.latest)))};
+  let initial=false;
+  function auto(){
+    if(busy||dialog.open||$('gate')||document.hidden)return;
+    if(!initial){initial=true;firstBackup().catch(()=>{initial=false})}
+    check();
+  }
+  document.addEventListener('visibilitychange',auto);
+  window.addEventListener('online',auto);
+  $('gateBtn')?.addEventListener('click',()=>setTimeout(auto,100));
+  $('gatePass')?.addEventListener('keydown',e=>{if(e.key==='Enter')setTimeout(auto,100)});
+  setInterval(auto,30*60*1000);
+  window.addEventListener('load',auto);
+})();
+</script>
+
 </body>
 </html>
